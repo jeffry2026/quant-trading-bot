@@ -15,12 +15,15 @@
       --accent: #58a6ff;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body { background: var(--bg); color: var(--text); padding: 20px; max-width: 1240px; margin: 0 auto; }
+    body { background: var(--bg); color: var(--text); padding: 20px; max-width: 1260px; margin: 0 auto; }
     .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 20px; }
     .header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
     h1, h2 { font-size: 1.15rem; font-weight: 600; }
     .badge { background: #21262d; border: 1px solid var(--border); padding: 6px 12px; border-radius: 20px; font-size: 0.88rem; }
-    .chart-box { position: relative; height: 410px; width: 100%; }
+    .chart-box { position: relative; height: 420px; width: 100%; }
+
+    .range-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+    .range-btn.active { background: var(--accent); color: #0d1117; font-weight: 600; border-color: var(--accent); }
 
     table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 0.9rem; }
     th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
@@ -32,7 +35,7 @@
     .controls { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
     select, button {
       background: #21262d; color: var(--text); border: 1px solid var(--border);
-      padding: 8px 14px; border-radius: 8px; cursor: pointer; font-size: 0.9rem;
+      padding: 7px 13px; border-radius: 8px; cursor: pointer; font-size: 0.88rem;
     }
     button:hover, select:hover { border-color: var(--accent); }
     .month-nav { display: flex; align-items: center; gap: 10px; }
@@ -56,21 +59,26 @@
 </head>
 <body>
 
-  <!-- 1. GRAFICO MULTI-STRATEGIA -->
   <div class="card">
     <div class="header">
-      <h1>Arena Quantitativa — Confronto Equity Curve ($100.000 dal 15 Ott 2026)</h1>
-      <span class="badge" id="lastUpdate">Ultimo dato borsa: -</span>
+      <h1 id="chartTitle">Arena Quantitativa — Equity Curve ($100.000)</h1>
+      <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+        <div class="range-btns">
+          <button class="range-btn active" data-range="all">Dal 2018 (Tutto)</button>
+          <button class="range-btn" data-range="2024">Dal 2024</button>
+          <button class="range-btn" data-range="3m">Ultimi 3 Mesi</button>
+        </div>
+        <span class="badge" id="lastUpdate">Ultimo dato borsa: -</span>
+      </div>
     </div>
     <div class="chart-box">
       <canvas id="arenaChart"></canvas>
     </div>
   </div>
 
-  <!-- 2. CLASSIFICA LORDO VS NETTO & PESO COMMISSIONI -->
   <div class="card">
     <div class="header">
-      <h2>Classifica Performance & Peso Reale delle Commissioni</h2>
+      <h2>Classifica Performance, Rischio (Max Drawdown) & Commissioni</h2>
       <span class="badge">Tariffa Broker: $0.005/azione (min $1.00) + 0.03% slippage</span>
     </div>
     <div style="overflow-x:auto;">
@@ -78,12 +86,12 @@
         <thead>
           <tr>
             <th>Algoritmo / Benchmark</th>
-            <th>Capitale Lordo (Senza Spese)</th>
-            <th>Capitale Netto (Reale)</th>
+            <th>Capitale Lordo</th>
+            <th>Capitale Netto</th>
             <th>Rendimento Netto</th>
+            <th>Max Drawdown (Calo Max)</th>
             <th>N° Eseguiti</th>
             <th>Commissioni Pagate</th>
-            <th>Peso Commissioni</th>
           </tr>
         </thead>
         <tbody id="summaryBody"></tbody>
@@ -91,7 +99,6 @@
     </div>
   </div>
 
-  <!-- 3. CALENDARIO NAVIGABILE PER MESE E STRATEGIA -->
   <div class="card">
     <div class="controls">
       <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
@@ -111,7 +118,6 @@
     <div class="calendar-grid" id="calendarGrid"></div>
   </div>
 
-  <!-- 4. DETTAGLIO POSIZIONI DEL GIORNO SELEZIONATO -->
   <div class="card">
     <div class="header">
       <h2 id="positionsHeader">Posizioni del giorno selezionato</h2>
@@ -141,7 +147,7 @@
     const STRATEGY_COLORS = {
       trend_following: { border: "#58a6ff", dash: [] },
       mean_reversion:  { border: "#bc8cff", dash: [] },
-      vol_breakout:    { border: "#f0883e", dash: [] },
+      dual_momentum:   { border: "#f0883e", dash: [] },
       risk_parity:     { border: "#3fb950", dash: [] },
       rel_momentum:    { border: "#39c5cf", dash: [] },
       ensemble_50_50:  { border: "#ff7b72", dash: [] },
@@ -150,7 +156,9 @@
     };
 
     let arenaData = null;
-    let selectedStrategy = "trend_following";
+    let chartInstance = null;
+    let selectedStrategy = "rel_momentum";
+    let currentRange = "all";
     let currentYear = 2026;
     let currentMonth = 10;
     let selectedDate = null;
@@ -160,6 +168,7 @@
       arenaData = await res.json();
 
       document.getElementById("lastUpdate").textContent = "Ultimo dato borsa: " + arenaData.last_updated;
+      document.getElementById("chartTitle").textContent = `Arena Quantitativa — Equity Curve ($100.000 dal ${arenaData.start_date})`;
 
       const lastParts = arenaData.last_updated.split("-");
       currentYear = parseInt(lastParts[0], 10);
@@ -167,10 +176,22 @@
       selectedDate = arenaData.last_updated;
 
       populateStrategySelector();
+      setupRangeButtons();
       renderChart();
       renderSummaryTable();
       renderCalendar();
       renderPositions(selectedDate);
+    }
+
+    function setupRangeButtons() {
+      document.querySelectorAll(".range-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".range-btn").forEach(b => b.classList.remove("active"));
+          btn.classList.add("active");
+          currentRange = btn.dataset.range;
+          renderChart();
+        });
+      });
     }
 
     function populateStrategySelector() {
@@ -190,41 +211,46 @@
       });
     }
 
+    function getFilteredHistory() {
+      const hist = arenaData.history;
+      if (currentRange === "2024") return hist.filter(d => d.date >= "2024-01-01");
+      if (currentRange === "3m") return hist.slice(-65);
+      return hist;
+    }
+
     function renderChart() {
       const ctx = document.getElementById("arenaChart").getContext("2d");
-      const labels = arenaData.history.map(d => d.date);
+      const filtered = getFilteredHistory();
+      const labels = filtered.map(d => d.date);
+      const baseDay = filtered[0];
 
       const datasets = Object.entries(arenaData.strategies_meta).map(([key, label]) => {
         const cfg = STRATEGY_COLORS[key] || { border: "#ffffff", dash: [] };
         return {
           label: label,
-          data: arenaData.history.map(d => d.equities[key]),
+          data: filtered.map(d => d.equities[key]),
           borderColor: cfg.border,
           backgroundColor: cfg.border,
           borderDash: cfg.dash,
           borderWidth: key === "ensemble_50_50" ? 3 : 2,
           hoverBorderWidth: 5,
-          pointRadius: 2,
-          pointHoverRadius: 7,
-          tension: 0.15
+          pointRadius: filtered.length > 150 ? 0 : 2,
+          pointHoverRadius: 6,
+          tension: 0.1
         };
       });
 
-      new Chart(ctx, {
+      if (chartInstance) chartInstance.destroy();
+
+      chartInstance = new Chart(ctx, {
         type: "line",
         data: { labels, datasets },
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          interaction: {
-            mode: "nearest",
-            axis: "xy",
-            intersect: false
-          },
+          interaction: { mode: "nearest", axis: "xy", intersect: false },
           plugins: {
-            legend: {
-              labels: { color: "#e6edf3", usePointStyle: true, padding: 14 }
-            },
+            legend: { labels: { color: "#e6edf3", usePointStyle: true, padding: 14 } },
             tooltip: {
               backgroundColor: "#161b22",
               titleColor: "#e6edf3",
@@ -234,8 +260,10 @@
               padding: 12,
               callbacks: {
                 label: function(context) {
+                  const key = Object.keys(arenaData.strategies_meta)[context.datasetIndex];
                   const val = context.parsed.y;
-                  const pct = (((val - 100000) / 100000) * 100).toFixed(2);
+                  const startVal = baseDay.equities[key];
+                  const pct = (((val - startVal) / startVal) * 100).toFixed(2);
                   const sign = pct >= 0 ? "+" : "";
                   return ` ${context.dataset.label}: $${val.toLocaleString("en-US", {minimumFractionDigits: 2})} (${sign}${pct}%)`;
                 }
@@ -243,12 +271,9 @@
             }
           },
           scales: {
-            x: { ticks: { color: "#8b949e" }, grid: { color: "rgba(48,54,61,0.4)" } },
+            x: { ticks: { color: "#8b949e", maxTicksLimit: 10 }, grid: { color: "rgba(48,54,61,0.4)" } },
             y: {
-              ticks: {
-                color: "#8b949e",
-                callback: v => "$" + v.toLocaleString("en-US")
-              },
+              ticks: { color: "#8b949e", callback: v => "$" + v.toLocaleString("en-US") },
               grid: { color: "rgba(48,54,61,0.4)" }
             }
           }
@@ -270,9 +295,9 @@
           <td style="color:var(--muted);">$${s.gross_equity.toLocaleString("en-US", {minimumFractionDigits: 2})}</td>
           <td><strong>$${s.final_equity.toLocaleString("en-US", {minimumFractionDigits: 2})}</strong></td>
           <td class="${cls}">${sign}${s.total_return_pct.toFixed(2)}%</td>
+          <td class="neg">${s.max_drawdown_pct.toFixed(2)}%</td>
           <td>${s.trades_count}</td>
-          <td><span class="fee-pill">-$${s.total_fees_usd.toFixed(2)}</span></td>
-          <td>-${s.fee_impact_pct.toFixed(3)}% del capitale</td>
+          <td><span class="fee-pill">-$${s.total_fees_usd.toFixed(2)} (-${s.fee_impact_pct.toFixed(2)}%)</span></td>
         `;
         tbody.appendChild(tr);
       });
