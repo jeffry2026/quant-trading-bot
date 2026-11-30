@@ -17,24 +17,24 @@ COMM_PER_SHARE = 0.005
 MIN_COMMISSION = 1.00
 SLIPPAGE_PCT = 0.0003
 
-# --- PARAMETRI STRATEGIE (nominati esplicitamente per facilitare il tuning futuro) ---
+# --- PARAMETRI STRATEGIE ---
 TREND_DONCHIAN_DAYS = 20
 TREND_ATR_MULT = 3.0
 
-MEANREV_RSI_THRESHOLD = 15      # Allentato da 10 -> 15: genera piu' segnali (fix punto 4)
-MEANREV_MAX_SLOTS = 4           # Alzato da 3 -> 4: piu' diversificazione (fix punto 4)
-MEANREV_STOP_PCT = 0.92         # Stop catastrofico a -8%
+MEANREV_RSI_THRESHOLD = 15
+MEANREV_MAX_SLOTS = 4
+MEANREV_STOP_PCT = 0.92
 
-VOLBREAK_SQUEEZE_MULT = 1.35
-VOLBREAK_ATR_MULT = 2.5
+DUAL_MOM_LOOKBACK = 120
+DUAL_MOM_HURDLE = 0.02
 
 STRATEGIES = {
     "trend_following": "1. Trend Following (Donchian 20d + 3 ATR)",
     "mean_reversion": "2. Mean Reversion (RSI-2 < 15, 4 slot)",
-    "vol_breakout": "3. Volatility Breakout (Squeeze T-1, Fix Timing)",
-    "risk_parity": "4. Risk Parity (1/ATR)",
-    "rel_momentum": "5. Momentum Relativo (Top 2)",
-    "ensemble_50_50": "6. Ensemble 50/50 (Trend + Momentum)",
+    "dual_momentum": "3. Dual Momentum (120d + Rifugio GLD/Cash)",
+    "risk_parity": "4. Risk Parity (1/ATR Delta Rebal.)",
+    "rel_momentum": "5. Momentum Relativo (Top 2 Delta Rebal.)",
+    "ensemble_50_50": "6. Ensemble 50/50 (Momentum + Risk Parity)",
     "buy_and_hold": "7. Buy & Hold (5 Asset)",
     "sp500": "Benchmark S&P 500 (SPY)"
 }
@@ -58,9 +58,6 @@ def compute_indicators(df):
     df["SMA50"] = close.rolling(50).mean()
     df["SMA200"] = close.rolling(200).mean()
 
-    # Donchian calcolato in modo vettoriale con shift(1): il valore alla riga X
-    # e' il massimo dei 20 giorni STRETTAMENTE precedenti a X (nessun look-ahead).
-    # Sostituisce lo slicing manuale per correttezza e velocita'.
     df["DonchianHigh20_Prev"] = high.rolling(TREND_DONCHIAN_DAYS).max().shift(1)
 
     tr1 = high - low
@@ -75,13 +72,8 @@ def compute_indicators(df):
     rs = gain / loss.replace(0, np.nan)
     df["RSI2"] = (100 - (100 / (1 + rs))).fillna(50)
 
-    std20 = close.rolling(20).std()
-    df["BB_Upper"] = df["SMA20"] + 2 * std20
-    df["BB_Lower"] = df["SMA20"] - 2 * std20
-    df["BB_Width"] = (df["BB_Upper"] - df["BB_Lower"]) / df["SMA20"]
-    df["BB_Width_Min60"] = df["BB_Width"].rolling(60).min().shift(1)
-
     df["ROC60"] = close.pct_change(60)
+    df["ROC120"] = close.pct_change(DUAL_MOM_LOOKBACK)
 
     return df
 
@@ -160,7 +152,26 @@ def execute_sell(pf, ticker, exec_price):
     return fee
 
 
+def execute_partial_sell(pf, ticker, shares_to_sell, exec_price):
+    """Vende solo una quota parte della posizione evitando di liquidare tutto."""
+    if ticker not in pf["positions"]:
+        return 0.0
+    pos = pf["positions"][ticker]
+    shares_to_sell = min(int(shares_to_sell), pos["shares"])
+    if shares_to_sell <= 0:
+        return 0.0
+    fee = calc_trade_cost(shares_to_sell, exec_price)
+    pf["cash"] += (shares_to_sell * exec_price) - fee
+    pf["total_fees"] += fee
+    pf["trades_count"] += 1
+    pos["shares"] -= shares_to_sell
+    if pos["shares"] <= 0:
+        del pf["positions"][ticker]
+    return fee
+
+
 def execute_buy(pf, ticker, budget, exec_price, extra_fields=None):
+    """Acquista nuove azioni o incrementa una posizione esistente calcolando il prezzo medio."""
     if pd.isna(exec_price) or pd.isna(budget) or exec_price <= 0 or budget <= 0:
         return 0.0
     shares = int(budget // (exec_price * (1 + SLIPPAGE_PCT) + COMM_PER_SHARE))
@@ -170,10 +181,20 @@ def execute_buy(pf, ticker, budget, exec_price, extra_fields=None):
     pf["cash"] -= (shares * exec_price + fee)
     pf["total_fees"] += fee
     pf["trades_count"] += 1
-    pos_data = {"shares": shares, "entry_price": exec_price}
-    if extra_fields:
-        pos_data.update(extra_fields)
-    pf["positions"][ticker] = pos_data
+
+    if ticker in pf["positions"]:
+        old = pf["positions"][ticker]
+        tot_shares = old["shares"] + shares
+        avg_entry = ((old["shares"] * old["entry_price"]) + (shares * exec_price)) / tot_shares
+        old["shares"] = tot_shares
+        old["entry_price"] = avg_entry
+        if extra_fields:
+            old.update(extra_fields)
+    else:
+        pos_data = {"shares": shares, "entry_price": exec_price}
+        if extra_fields:
+            pos_data.update(extra_fields)
+        pf["positions"][ticker] = pos_data
     return fee
 
 
@@ -188,7 +209,7 @@ def run_arena():
     pfs = {
         "trend_following": init_portfolio(),
         "mean_reversion": init_portfolio(),
-        "vol_breakout": init_portfolio(),
+        "dual_momentum": init_portfolio(),
         "risk_parity": init_portfolio(),
         "rel_momentum": init_portfolio(),
         "buy_and_hold": init_portfolio(),
@@ -201,8 +222,7 @@ def run_arena():
     for day_idx, dt in enumerate(trading_days):
         date_str = dt.strftime("%Y-%m-%d")
         pos_idx = spy_df.index.get_loc(dt)
-        prev_dt = spy_df.index[pos_idx - 1]                      # T: giorno del segnale
-        prev2_dt = spy_df.index[pos_idx - 2] if pos_idx >= 2 else None  # T-1: giorno prima, per lo squeeze "pulito"
+        prev_dt = spy_df.index[pos_idx - 1]
 
         open_prices = {t: float(data[t].loc[dt, "Open"]) for t in TICKERS + [BENCHMARK_TICKER]}
         close_prices = {t: float(data[t].loc[dt, "Close"]) for t in TICKERS + [BENCHMARK_TICKER]}
@@ -239,8 +259,6 @@ def run_arena():
 
         # -------------------------------------------------------------------------
         # 2. MEAN REVERSION (RSI-2 < 15, max 4 slot, compounding)
-        #    FIX punto 4: soglia allentata (prima 10, troppo restrittiva) per
-        #    aumentare la frequenza dei segnali e ridurre la liquidita' inutilizzata.
         # -------------------------------------------------------------------------
         pf2 = pfs["mean_reversion"]
         for t in list(pf2["positions"].keys()):
@@ -261,85 +279,108 @@ def run_arena():
                     day_fees["mean_reversion"] += execute_buy(pf2, t, budget, open_prices[t])
 
         # -------------------------------------------------------------------------
-        # 3. VOLATILITY BREAKOUT
-        #    FIX punto 2: lo squeeze viene ora misurato su T-1 (il giorno PRIMA
-        #    della rottura), non sullo stesso giorno in cui il prezzo rompe la
-        #    banda superiore. Cosi' la verifica di compressione non e' "inquinata"
-        #    dalla volatilita' generata dalla candela di breakout stessa.
+        # 3. DUAL MOMENTUM (120d Relativo + Assoluto con rifugio GLD / Liquidita')
         # -------------------------------------------------------------------------
-        pf3 = pfs["vol_breakout"]
-        for t in list(pf3["positions"].keys()):
-            prev_row = data[t].loc[prev_dt]
-            prev_close = float(prev_row["Close"])
-            prev_atr = float(prev_row["ATR14"])
-            pos = pf3["positions"][t]
-            pos["high_since_entry"] = max(pos["high_since_entry"], prev_close)
-            pos["stop"] = max(pos["stop"], pos["high_since_entry"] - VOLBREAK_ATR_MULT * prev_atr)
-            if prev_close < pos["stop"] or prev_close < float(prev_row["SMA50"]):
-                day_fees["vol_breakout"] += execute_sell(pf3, t, open_prices[t])
+        pf3 = pfs["dual_momentum"]
+        if day_idx % 20 == 0:
+            risk_assets = ["AAPL", "NVDA", "XLE", "XLV"]
+            gld_roc120 = float(data["GLD"].loc[prev_dt, "ROC120"])
+            best_eq_ticker, best_eq_roc = max(
+                [(t, float(data[t].loc[prev_dt, "ROC120"])) for t in risk_assets],
+                key=lambda x: x[1]
+            )
 
-        curr_eq3 = portfolio_value(pf3, open_prices)
-        slot_budget3 = (curr_eq3 * 0.995) / len(TICKERS)
-        if prev2_dt is not None:
-            for t in TICKERS:
-                if t not in pf3["positions"]:
-                    prev_row = data[t].loc[prev_dt]          # T: giorno del breakout
-                    prev2_row = data[t].loc[prev2_dt]        # T-1: giorno prima, per lo squeeze
-                    prev_close = float(prev_row["Close"])
-                    prev_atr = float(prev_row["ATR14"])
+            if best_eq_roc > max(DUAL_MOM_HURDLE, gld_roc120):
+                target_asset = best_eq_ticker
+            elif gld_roc120 > 0:
+                target_asset = "GLD"
+            else:
+                target_asset = None
 
-                    squeeze_before_breakout = (
-                        float(prev2_row["BB_Width"]) <= float(prev2_row["BB_Width_Min60"]) * VOLBREAK_SQUEEZE_MULT
-                    )
-                    breakout_today = prev_close > float(prev_row["BB_Upper"])
-                    trend_ok = prev_close > float(prev_row["SMA200"])
+            # Vende solo se il titolo target e' cambiato rispetto al mese precedente
+            for t in list(pf3["positions"].keys()):
+                if t != target_asset:
+                    day_fees["dual_momentum"] += execute_sell(pf3, t, open_prices[t])
 
-                    if squeeze_before_breakout and breakout_today and trend_ok:
-                        budget = min(pf3["cash"], slot_budget3)
-                        day_fees["vol_breakout"] += execute_buy(
-                            pf3, t, budget, open_prices[t],
-                            {"high_since_entry": open_prices[t], "stop": open_prices[t] - VOLBREAK_ATR_MULT * prev_atr}
-                        )
+            if target_asset is not None:
+                curr_eq3 = portfolio_value(pf3, open_prices)
+                target_val = curr_eq3 * 0.995
+                curr_val = pf3["positions"][target_asset]["shares"] * open_prices[target_asset] if target_asset in pf3["positions"] else 0.0
+                if curr_val < target_val * 0.90:
+                    deficit_usd = min(pf3["cash"], target_val - curr_val)
+                    if deficit_usd > open_prices[target_asset]:
+                        day_fees["dual_momentum"] += execute_buy(pf3, target_asset, deficit_usd, open_prices[target_asset])
 
         # -------------------------------------------------------------------------
-        # 4. RISK PARITY (Inverse Volatility 1/ATR, ribilanciamento ogni 20 sedute)
+        # 4. RISK PARITY (Inverse Volatility 1/ATR con Ribilanciamento Differenziale)
         # -------------------------------------------------------------------------
         pf4 = pfs["risk_parity"]
         if day_idx % 20 == 0:
-            for t in list(pf4["positions"].keys()):
-                day_fees["risk_parity"] += execute_sell(pf4, t, open_prices[t])
-
             inv_vols = {}
             for t in TICKERS:
                 prev_row = data[t].loc[prev_dt]
                 atr_pct = float(prev_row["ATR14"]) / float(prev_row["Close"])
                 inv_vols[t] = 1.0 / max(atr_pct, 0.002)
             total_inv_vol = sum(inv_vols.values())
-            avail_cash = pf4["cash"] * 0.995
 
+            curr_eq4 = portfolio_value(pf4, open_prices)
+            avail_eq4 = curr_eq4 * 0.995
+
+            # Prima riduce solo chi pesa piu' del +10% oltre il target
             for t in TICKERS:
-                budget = avail_cash * (inv_vols[t] / total_inv_vol)
-                day_fees["risk_parity"] += execute_buy(pf4, t, budget, open_prices[t])
+                target_val = avail_eq4 * (inv_vols[t] / total_inv_vol)
+                curr_val = pf4["positions"][t]["shares"] * open_prices[t] if t in pf4["positions"] else 0.0
+                if curr_val > target_val * 1.10:
+                    shares_to_sell = int((curr_val - target_val) // open_prices[t])
+                    if shares_to_sell > 0:
+                        day_fees["risk_parity"] += execute_partial_sell(pf4, t, shares_to_sell, open_prices[t])
+
+            # Poi integra solo chi pesa piu' del -10% sotto il target
+            for t in TICKERS:
+                target_val = avail_eq4 * (inv_vols[t] / total_inv_vol)
+                curr_val = pf4["positions"][t]["shares"] * open_prices[t] if t in pf4["positions"] else 0.0
+                if curr_val < target_val * 0.90:
+                    deficit_usd = min(pf4["cash"], target_val - curr_val)
+                    if deficit_usd > open_prices[t]:
+                        day_fees["risk_parity"] += execute_buy(pf4, t, deficit_usd, open_prices[t])
 
         # -------------------------------------------------------------------------
-        # 5. MOMENTUM RELATIVO (Top 2 titoli per rendimento a 60gg, ogni 20 sedute)
+        # 5. MOMENTUM RELATIVO (Top 2 titoli a 60gg con Ribilanciamento Differenziale)
         # -------------------------------------------------------------------------
         pf5 = pfs["rel_momentum"]
         if day_idx % 20 == 0:
-            for t in list(pf5["positions"].keys()):
-                day_fees["rel_momentum"] += execute_sell(pf5, t, open_prices[t])
-
             ranked = sorted(
                 [(t, float(data[t].loc[prev_dt, "ROC60"])) for t in TICKERS],
                 key=lambda x: x[1],
                 reverse=True
             )
             winners = [t for t, roc in ranked[:2] if roc > 0]
+
+            # 1. Vende SOLO i titoli usciti dalla Top 2
+            for t in list(pf5["positions"].keys()):
+                if t not in winners:
+                    day_fees["rel_momentum"] += execute_sell(pf5, t, open_prices[t])
+
             if winners:
-                avail_cash = pf5["cash"] * 0.995
-                per_winner = avail_cash / len(winners)
+                curr_eq5 = portfolio_value(pf5, open_prices)
+                target_per_winner = (curr_eq5 * 0.995) / len(winners)
+
+                # 2. Riduce eventuali eccessi oltre +15% dal peso target
                 for t in winners:
-                    day_fees["rel_momentum"] += execute_buy(pf5, t, per_winner, open_prices[t])
+                    if t in pf5["positions"]:
+                        curr_val = pf5["positions"][t]["shares"] * open_prices[t]
+                        if curr_val > target_per_winner * 1.15:
+                            shares_to_sell = int((curr_val - target_per_winner) // open_prices[t])
+                            if shares_to_sell > 0:
+                                day_fees["rel_momentum"] += execute_partial_sell(pf5, t, shares_to_sell, open_prices[t])
+
+                # 3. Compra i nuovi entrati o integra chi e' sotto -15% dal target
+                for t in winners:
+                    curr_val = pf5["positions"][t]["shares"] * open_prices[t] if t in pf5["positions"] else 0.0
+                    if curr_val < target_per_winner * 0.85:
+                        deficit_usd = min(pf5["cash"], target_per_winner - curr_val)
+                        if deficit_usd > open_prices[t]:
+                            day_fees["rel_momentum"] += execute_buy(pf5, t, deficit_usd, open_prices[t])
 
         # -------------------------------------------------------------------------
         # 7. BUY & HOLD (5 Asset dal Giorno 1)
@@ -362,15 +403,16 @@ def run_arena():
         eq3 = portfolio_value(pf3, close_prices)
         eq4 = portfolio_value(pf4, close_prices)
         eq5 = portfolio_value(pf5, close_prices)
-        eq6 = 0.5 * eq1 + 0.5 * eq5   # Ensemble: Trend + Momentum
-        day_fees["ensemble_50_50"] = round(0.5 * day_fees["trend_following"] + 0.5 * day_fees["rel_momentum"], 2)
+        # 6. ENSEMBLE 50/50 (50% Momentum Relativo + 50% Risk Parity)
+        eq6 = 0.5 * eq5 + 0.5 * eq4
+        day_fees["ensemble_50_50"] = round(0.5 * day_fees["rel_momentum"] + 0.5 * day_fees["risk_parity"], 2)
         eq7 = portfolio_value(pf7, close_prices)
         eq_spy = portfolio_value(pf_spy, close_prices)
 
         equities = {
             "trend_following": round(eq1, 2),
             "mean_reversion": round(eq2, 2),
-            "vol_breakout": round(eq3, 2),
+            "dual_momentum": round(eq3, 2),
             "risk_parity": round(eq4, 2),
             "rel_momentum": round(eq5, 2),
             "ensemble_50_50": round(eq6, 2),
@@ -385,15 +427,15 @@ def run_arena():
             prev_equities[k] = eq
 
         ens_positions = []
-        for p in build_position_details(pf1, close_prices):
-            ens_positions.append({
-                **p, "ticker": f"{p['ticker']} [Trend 50%]",
-                "total_value": round(p["total_value"] * 0.5, 2),
-                "pnl_usd": round(p["pnl_usd"] * 0.5, 2)
-            })
         for p in build_position_details(pf5, close_prices):
             ens_positions.append({
                 **p, "ticker": f"{p['ticker']} [Mom 50%]",
+                "total_value": round(p["total_value"] * 0.5, 2),
+                "pnl_usd": round(p["pnl_usd"] * 0.5, 2)
+            })
+        for p in build_position_details(pf4, close_prices):
+            ens_positions.append({
+                **p, "ticker": f"{p['ticker']} [RiskPar 50%]",
                 "total_value": round(p["total_value"] * 0.5, 2),
                 "pnl_usd": round(p["pnl_usd"] * 0.5, 2)
             })
@@ -406,7 +448,7 @@ def run_arena():
             "positions": {
                 "trend_following": build_position_details(pf1, close_prices),
                 "mean_reversion": build_position_details(pf2, close_prices),
-                "vol_breakout": build_position_details(pf3, close_prices),
+                "dual_momentum": build_position_details(pf3, close_prices),
                 "risk_parity": build_position_details(pf4, close_prices),
                 "rel_momentum": build_position_details(pf5, close_prices),
                 "ensemble_50_50": ens_positions,
@@ -417,13 +459,13 @@ def run_arena():
 
     summary = {}
     last_eq = history_days[-1]["equities"]
-    ens_fees = round(0.5 * pf1["total_fees"] + 0.5 * pf5["total_fees"], 2)
-    ens_trades = int(round(0.5 * pf1["trades_count"] + 0.5 * pf5["trades_count"]))
+    ens_fees = round(0.5 * pf5["total_fees"] + 0.5 * pf4["total_fees"], 2)
+    ens_trades = int(round(0.5 * pf5["trades_count"] + 0.5 * pf4["trades_count"]))
 
     fee_map = {
         "trend_following": (pf1["total_fees"], pf1["trades_count"]),
         "mean_reversion": (pf2["total_fees"], pf2["trades_count"]),
-        "vol_breakout": (pf3["total_fees"], pf3["trades_count"]),
+        "dual_momentum": (pf3["total_fees"], pf3["trades_count"]),
         "risk_parity": (pf4["total_fees"], pf4["trades_count"]),
         "rel_momentum": (pf5["total_fees"], pf5["trades_count"]),
         "ensemble_50_50": (ens_fees, ens_trades),
