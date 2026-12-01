@@ -3,405 +3,720 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Quant Trading Arena — Multi-Strategy Dashboard</title>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <title>Arena Quantitativa — Dashboard Multi-Strategia</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <style>
     :root {
-      --bg: #0d1117;
-      --card: #161b22;
+      --bg-main: #0d1117;
+      --bg-card: #161b22;
+      --bg-elevated: #21262d;
       --border: #30363d;
-      --text: #e6edf3;
-      --muted: #8b949e;
-      --accent: #58a6ff;
+      --text-primary: #e6edf3;
+      --text-secondary: #8b949e;
+      --accent-blue: #3b82f6;
+      --green: #3fb950;
+      --red: #f85149;
+      --amber: #d29922;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body { background: var(--bg); color: var(--text); padding: 20px; max-width: 1260px; margin: 0 auto; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 20px; }
-    .header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
-    h1, h2 { font-size: 1.15rem; font-weight: 600; }
-    .badge { background: #21262d; border: 1px solid var(--border); padding: 6px 12px; border-radius: 20px; font-size: 0.88rem; }
-    .chart-box { position: relative; height: 420px; width: 100%; }
 
-    .range-btns { display: flex; gap: 8px; flex-wrap: wrap; }
-    .range-btn.active { background: var(--accent); color: #0d1117; font-weight: 600; border-color: var(--accent); }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
 
-    table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 0.9rem; }
-    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
-    th { color: var(--muted); font-weight: 500; }
-    .pos { color: #3fb950; font-weight: 600; }
-    .neg { color: #f85149; font-weight: 600; }
-    .fee-pill { background: rgba(248, 81, 73, 0.16); color: #ffa198; padding: 3px 8px; border-radius: 6px; font-size: 0.84rem; font-weight: 600; }
-
-    .controls { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
-    select, button {
-      background: #21262d; color: var(--text); border: 1px solid var(--border);
-      padding: 7px 13px; border-radius: 8px; cursor: pointer; font-size: 0.88rem;
+    body {
+      background-color: var(--bg-main);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.5;
+      padding: 20px;
     }
-    button:hover, select:hover { border-color: var(--accent); }
-    .month-nav { display: flex; align-items: center; gap: 10px; }
-    .month-title { font-weight: 600; min-width: 155px; text-align: center; text-transform: capitalize; }
 
-    .weekdays { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; text-align: center; color: var(--muted); font-size: 0.85rem; margin-bottom: 8px; }
-    .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
-    .day-cell {
-      background: #1c2128; border: 1px solid var(--border); border-radius: 8px;
-      padding: 10px 6px; text-align: center; min-height: 64px; display: flex; flex-direction: column; justify-content: center;
+    .container {
+      max-width: 1400px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
     }
-    .day-cell.active { cursor: pointer; transition: transform 0.1s; }
-    .day-cell.active:hover { transform: scale(1.03); border-color: var(--accent); }
-    .day-cell.selected { outline: 2px solid var(--accent); }
-    .day-cell.green { background: rgba(35, 134, 54, 0.85); border-color: #2ea043; }
-    .day-cell.red { background: rgba(218, 54, 51, 0.85); border-color: #f85149; }
-    .day-num { font-weight: 700; font-size: 0.95rem; }
-    .day-ret { font-size: 0.8rem; margin-top: 4px; }
-    .empty { background: transparent; border: none; }
+
+    .card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px;
+    }
+
+    .header-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .header-title {
+      font-size: 1.25rem;
+      font-weight: 600;
+    }
+
+    .controls-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn {
+      background-color: var(--bg-elevated);
+      color: var(--text-primary);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 12px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .btn:hover { border-color: #8b949e; }
+    .btn.active {
+      background-color: var(--accent-blue);
+      border-color: var(--accent-blue);
+      color: #ffffff;
+    }
+    .btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .badge-info {
+      background-color: var(--bg-elevated);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      border-radius: 20px;
+      padding: 5px 12px;
+      font-size: 0.82rem;
+    }
+
+    .chart-wrapper {
+      position: relative;
+      height: 430px;
+      width: 100%;
+    }
+
+    /* Tabella Classifica */
+    .table-responsive {
+      width: 100%;
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+
+    th {
+      text-align: left;
+      color: var(--text-secondary);
+      font-weight: 600;
+      padding: 12px 10px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    td {
+      padding: 12px 10px;
+      border-bottom: 1px solid rgba(48, 54, 61, 0.6);
+      white-space: nowrap;
+    }
+
+    tr:hover td { background-color: rgba(255, 255, 255, 0.02); }
+
+    .strat-dot {
+      display: inline-block;
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      margin-right: 8px;
+      vertical-align: middle;
+    }
+
+    .pos { color: var(--green); font-weight: 600; }
+    .neg { color: var(--red); font-weight: 600; }
+    .muted { color: var(--text-secondary); font-size: 0.8rem; }
+
+    .comm-pill {
+      display: inline-block;
+      background-color: rgba(248, 81, 73, 0.14);
+      border: 1px solid rgba(248, 81, 73, 0.35);
+      color: #ff7b72;
+      border-radius: 6px;
+      padding: 3px 8px;
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
+
+    /* Audit Ex-NVDA */
+    .audit-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .audit-item {
+      background-color: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      font-size: 0.86rem;
+    }
+
+    /* Calendario Mensile */
+    .cal-controls {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    select {
+      background-color: var(--bg-elevated);
+      color: var(--text-primary);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 12px;
+      font-size: 0.88rem;
+    }
+
+    .cal-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+    }
+
+    .cal-header-cell {
+      text-align: center;
+      color: var(--text-secondary);
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 4px 0;
+    }
+
+    .cal-day {
+      background-color: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      min-height: 68px;
+      padding: 8px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: border-color 0.15s ease;
+    }
+
+    .cal-day:hover { border-color: var(--accent-blue); }
+    .cal-day.selected {
+      border: 2px solid var(--accent-blue);
+      background-color: rgba(59, 130, 246, 0.12);
+    }
+    .cal-day.empty {
+      background-color: transparent;
+      border-color: rgba(48, 54, 61, 0.3);
+      cursor: default;
+    }
+
+    .cal-day-top {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+    }
+
+    .trade-dot {
+      background-color: var(--accent-blue);
+      color: #fff;
+      border-radius: 4px;
+      padding: 0 5px;
+      font-size: 0.7rem;
+      font-weight: 600;
+    }
+
+    .day-detail-box {
+      margin-top: 16px;
+      background-color: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+    }
+
+    .detail-metrics {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 20px;
+      margin: 10px 0 14px 0;
+      font-size: 0.9rem;
+    }
+
+    .error-banner {
+      background-color: rgba(248, 81, 73, 0.15);
+      border: 1px solid var(--red);
+      color: #ff7b72;
+      padding: 16px;
+      border-radius: 8px;
+      display: none;
+    }
   </style>
 </head>
 <body>
+  <div class="container">
+    <div id="errorBanner" class="error-banner"></div>
 
-  <div class="card">
-    <div class="header">
-      <h1 id="chartTitle">Arena Quantitativa — Equity Curve ($100.000)</h1>
-      <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-        <div class="range-btns">
-          <button class="range-btn active" data-range="all">Dal 2018 (Tutto)</button>
-          <button class="range-btn" data-range="2024">Dal 2024</button>
-          <button class="range-btn" data-range="3m">Ultimi 3 Mesi</button>
+    <!-- SEZIONE 1: EQUITY CURVE -->
+    <div class="card">
+      <div class="header-bar">
+        <div class="header-title" id="chartTitle">Arena Quantitativa — Equity Curve ($100.000 dal 2018-01-01)</div>
+        <div class="controls-group">
+          <button class="btn active" data-range="all">Dal 2018 (Tutto)</button>
+          <button class="btn" data-range="2024">Dal 2024</button>
+          <button class="btn" data-range="3m">Ultimi 3 Mesi</button>
+          <span class="badge-info" id="lastDateBadge">Ultimo dato borsa: caricamento...</span>
         </div>
-        <span class="badge" id="lastUpdate">Ultimo dato borsa: -</span>
       </div>
-    </div>
-    <div class="chart-box">
-      <canvas id="arenaChart"></canvas>
-    </div>
-  </div>
-
-  <div class="card">
-    <div class="header">
-      <h2>Classifica Performance, Rischio (Max Drawdown) & Commissioni</h2>
-      <span class="badge">Tariffa Broker: $0.005/azione (min $1.00) + 0.03% slippage</span>
-    </div>
-    <div style="overflow-x:auto;">
-      <table>
-        <thead>
-          <tr>
-            <th>Algoritmo / Benchmark</th>
-            <th>Capitale Lordo</th>
-            <th>Capitale Netto</th>
-            <th>Rendimento Netto</th>
-            <th>Max Drawdown (Calo Max)</th>
-            <th>N° Eseguiti</th>
-            <th>Commissioni Pagate</th>
-          </tr>
-        </thead>
-        <tbody id="summaryBody"></tbody>
-      </table>
-    </div>
-  </div>
-
-  <div class="card">
-    <div class="controls">
-      <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-        <h2>Calendario Rendimenti:</h2>
-        <select id="strategySelect"></select>
-      </div>
-      <div class="month-nav">
-        <button id="prevMonthBtn">◀ Mese Prec.</button>
-        <span class="month-title" id="monthLabel">-</span>
-        <button id="nextMonthBtn">Mese Succ. ▶</button>
+      <div class="chart-wrapper">
+        <canvas id="equityChart"></canvas>
       </div>
     </div>
 
-    <div class="weekdays">
-      <div>Lun</div><div>Mar</div><div>Mer</div><div>Gio</div><div>Ven</div><div>Sab</div><div>Dom</div>
-    </div>
-    <div class="calendar-grid" id="calendarGrid"></div>
-  </div>
-
-  <div class="card">
-    <div class="header">
-      <h2 id="positionsHeader">Posizioni del giorno selezionato</h2>
-      <div style="display:flex; gap:8px; flex-wrap:wrap;">
-        <span class="badge" id="dayFeeBadge">Commissioni Giorno: -</span>
-        <span class="badge" id="dayPnlBadge">PnL Giornaliero: -</span>
+    <!-- SEZIONE 2: CLASSIFICA PERFORMANCE & RISCHIO -->
+    <div class="card">
+      <div class="header-bar">
+        <div class="header-title">Classifica Performance, Rischio (Max Drawdown) & Commissioni</div>
+        <span class="badge-info">Tariffa Broker: $0.005/azione (min $1.00) + 0.03% slippage</span>
+      </div>
+      <div class="table-responsive">
+        <table>
+          <thead>
+            <tr>
+              <th>Algoritmo / Benchmark</th>
+              <th>Capitale Lordo</th>
+              <th>Capitale Netto</th>
+              <th>Rendimento Netto / CAGR</th>
+              <th>Max Drawdown / Sharpe</th>
+              <th>N° Eseguiti</th>
+              <th>Commissioni Pagate</th>
+            </tr>
+          </thead>
+          <tbody id="rankingBody"></tbody>
+        </table>
       </div>
     </div>
-    <div style="overflow-x:auto;">
-      <table>
-        <thead>
-          <tr>
-            <th>Ticker</th>
-            <th>Quote</th>
-            <th>Prezzo Acquisto</th>
-            <th>Prezzo Chiusura</th>
-            <th>Valore Totale</th>
-            <th>Rendimento</th>
-          </tr>
-        </thead>
-        <tbody id="positionsBody"></tbody>
-      </table>
+
+    <!-- SEZIONE 3: AUDIT ROBUSTEZZA EX-NVDA (SE PRESENTE NEL JSON) -->
+    <div class="card" id="auditCard" style="display:none;">
+      <div class="header-bar" style="margin-bottom:4px;">
+        <div class="header-title" id="auditTitle">Audit Robustezza Ex-NVDA</div>
+        <span class="badge-info">Verifica indipendenza da singolo outlier</span>
+      </div>
+      <p class="muted">Confronto automatico delle stesse identiche regole sostituendo NVDA con un titolo alternativo sull'intero periodo dal 2018:</p>
+      <div class="audit-grid" id="auditGrid"></div>
+    </div>
+
+    <!-- SEZIONE 4: CALENDARIO MENSILE OPERATIVO -->
+    <div class="card">
+      <div class="cal-controls">
+        <div class="header-title">Calendario Operativo & Dettaglio Posizioni</div>
+        <div class="controls-group">
+          <select id="strategySelect"></select>
+          <button class="btn" id="prevMonthBtn">◀ Mese Prec.</button>
+          <span class="badge-info" id="currentMonthLabel" style="min-width:130px; text-align:center;">-</span>
+          <button class="btn" id="nextMonthBtn">Mese Succ. ▶</button>
+        </div>
+      </div>
+
+      <div class="cal-grid" style="margin-bottom:6px;">
+        <div class="cal-header-cell">Lun</div>
+        <div class="cal-header-cell">Mar</div>
+        <div class="cal-header-cell">Mer</div>
+        <div class="cal-header-cell">Gio</div>
+        <div class="cal-header-cell">Ven</div>
+      </div>
+      <div class="cal-grid" id="calendarGrid"></div>
+
+      <div class="day-detail-box" id="dayDetailBox">
+        <div class="muted">Seleziona un giorno sul calendario per visualizzare posizioni aperte, prezzo medio di carico, PnL e commissioni.</div>
+      </div>
     </div>
   </div>
 
   <script>
-    const STRATEGY_COLORS = {
-      trend_following: { border: "#58a6ff", dash: [] },
-      mean_reversion:  { border: "#bc8cff", dash: [] },
-      dual_momentum:   { border: "#f0883e", dash: [] },
-      risk_parity:     { border: "#3fb950", dash: [] },
-      rel_momentum:    { border: "#39c5cf", dash: [] },
-      ensemble_50_50:  { border: "#ff7b72", dash: [] },
-      buy_and_hold:    { border: "#d29922", dash: [4, 4] },
-      sp500:           { border: "#8b949e", dash: [6, 4] }
-    };
-
     let arenaData = null;
-    let chartInstance = null;
-    let selectedStrategy = "rel_momentum";
+    let equityChart = null;
     let currentRange = "all";
-    let currentYear = 2026;
-    let currentMonth = 10;
+    let availableMonths = [];
+    let currentMonthIdx = 0;
     let selectedDate = null;
 
-    async function init() {
-      const res = await fetch("arena_history.json?v=" + Date.now());
-      arenaData = await res.json();
+    const fmtUSD = (val) => {
+      if (val === null || val === undefined || isNaN(val)) return "$0.00";
+      return "$" + Number(val).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    };
 
-      document.getElementById("lastUpdate").textContent = "Ultimo dato borsa: " + arenaData.last_updated;
-      document.getElementById("chartTitle").textContent = `Arena Quantitativa — Equity Curve ($100.000 dal ${arenaData.start_date})`;
+    const fmtPct = (val) => {
+      if (val === null || val === undefined || isNaN(val)) return "0.00%";
+      const n = Number(val);
+      return (n >= 0 ? "+" : "") + n.toFixed(2) + "%";
+    };
 
-      const lastParts = arenaData.last_updated.split("-");
-      currentYear = parseInt(lastParts[0], 10);
-      currentMonth = parseInt(lastParts[1], 10) - 1;
-      selectedDate = arenaData.last_updated;
-
-      populateStrategySelector();
-      setupRangeButtons();
-      renderChart();
-      renderSummaryTable();
-      renderCalendar();
-      renderPositions(selectedDate);
+    function showError(msg) {
+      const el = document.getElementById("errorBanner");
+      el.style.display = "block";
+      el.textContent = msg;
     }
 
-    function setupRangeButtons() {
-      document.querySelectorAll(".range-btn").forEach(btn => {
-        btn.addEventListener("click", () => {
-          document.querySelectorAll(".range-btn").forEach(b => b.classList.remove("active"));
-          btn.classList.add("active");
-          currentRange = btn.dataset.range;
-          renderChart();
-        });
-      });
-    }
-
-    function populateStrategySelector() {
-      const sel = document.getElementById("strategySelect");
-      sel.innerHTML = "";
-      for (const [key, name] of Object.entries(arenaData.strategies_meta)) {
-        const opt = document.createElement("option");
-        opt.value = key;
-        opt.textContent = name;
-        sel.appendChild(opt);
+    function getStartIndexForRange(dates, range) {
+      if (!dates || dates.length === 0) return 0;
+      if (range === "2024") {
+        const idx = dates.findIndex((d) => d >= "2024-01-01");
+        return idx >= 0 ? idx : 0;
       }
-      sel.value = selectedStrategy;
-      sel.addEventListener("change", (e) => {
-        selectedStrategy = e.target.value;
-        renderCalendar();
-        if (selectedDate) renderPositions(selectedDate);
-      });
-    }
-
-    function getFilteredHistory() {
-      const hist = arenaData.history;
-      if (currentRange === "2024") return hist.filter(d => d.date >= "2024-01-01");
-      if (currentRange === "3m") return hist.slice(-65);
-      return hist;
+      if (range === "3m") {
+        return Math.max(0, dates.length - 63);
+      }
+      return 0;
     }
 
     function renderChart() {
-      const ctx = document.getElementById("arenaChart").getContext("2d");
-      const filtered = getFilteredHistory();
-      const labels = filtered.map(d => d.date);
-      const baseDay = filtered[0];
+      if (!arenaData) return;
+      const dates = arenaData.dates || [];
+      const startIdx = getStartIndexForRange(dates, currentRange);
+      const slicedDates = dates.slice(startIdx);
 
-      const datasets = Object.entries(arenaData.strategies_meta).map(([key, label]) => {
-        const cfg = STRATEGY_COLORS[key] || { border: "#ffffff", dash: [] };
+      const datasets = (arenaData.strategies || []).map((s) => {
+        const slicedEq = (s.equity_curve || []).slice(startIdx);
+        const isBenchmark = s.id === "buy_and_hold" || s.id === "sp500";
         return {
-          label: label,
-          data: filtered.map(d => d.equities[key]),
-          borderColor: cfg.border,
-          backgroundColor: cfg.border,
-          borderDash: cfg.dash,
-          borderWidth: key === "ensemble_50_50" ? 3 : 2,
-          hoverBorderWidth: 5,
-          pointRadius: filtered.length > 150 ? 0 : 2,
-          pointHoverRadius: 6,
-          tension: 0.1
+          label: s.name,
+          data: slicedEq,
+          borderColor: s.color || "#3b82f6",
+          backgroundColor: s.color || "#3b82f6",
+          borderWidth: isBenchmark ? 2 : 2.3,
+          borderDash: isBenchmark ? [5, 5] : [],
+          pointRadius: 0,
+          pointHoverRadius: 5,
+          tension: 0.12,
         };
       });
 
-      if (chartInstance) chartInstance.destroy();
+      const ctx = document.getElementById("equityChart").getContext("2d");
+      if (equityChart) equityChart.destroy();
 
-      chartInstance = new Chart(ctx, {
+      equityChart = new Chart(ctx, {
         type: "line",
-        data: { labels, datasets },
+        data: { labels: slicedDates, datasets },
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          interaction: { mode: "nearest", axis: "xy", intersect: false },
+          interaction: { mode: "index", intersect: false },
           plugins: {
-            legend: { labels: { color: "#e6edf3", usePointStyle: true, padding: 14 } },
+            legend: {
+              position: "top",
+              labels: { color: "#e6edf3", usePointStyle: true, boxWidth: 10, padding: 14, font: { size: 12 } },
+            },
             tooltip: {
               backgroundColor: "#161b22",
+              borderColor: "#30363d",
+              borderWidth: 1,
               titleColor: "#e6edf3",
               bodyColor: "#e6edf3",
-              borderColor: "#58a6ff",
-              borderWidth: 1,
               padding: 12,
               callbacks: {
-                label: function(context) {
-                  const key = Object.keys(arenaData.strategies_meta)[context.datasetIndex];
+                label: (context) => {
                   const val = context.parsed.y;
-                  const startVal = baseDay.equities[key];
-                  const pct = (((val - startVal) / startVal) * 100).toFixed(2);
-                  const sign = pct >= 0 ? "+" : "";
-                  return ` ${context.dataset.label}: $${val.toLocaleString("en-US", {minimumFractionDigits: 2})} (${sign}${pct}%)`;
-                }
-              }
-            }
+                  const baseVal = context.dataset.data[0] || arenaData.initial_capital || 100000;
+                  const relPct = ((val - baseVal) / baseVal) * 100;
+                  return ` ${context.dataset.label}: ${fmtUSD(val)} (${fmtPct(relPct)})`;
+                },
+              },
+            },
           },
           scales: {
-            x: { ticks: { color: "#8b949e", maxTicksLimit: 10 }, grid: { color: "rgba(48,54,61,0.4)" } },
+            x: {
+              ticks: { color: "#8b949e", maxTicksLimit: 10 },
+              grid: { color: "rgba(48, 54, 61, 0.35)" },
+            },
             y: {
-              ticks: { color: "#8b949e", callback: v => "$" + v.toLocaleString("en-US") },
-              grid: { color: "rgba(48,54,61,0.4)" }
-            }
-          }
-        }
+              ticks: {
+                color: "#8b949e",
+                callback: (v) => "$" + Number(v).toLocaleString("en-US"),
+              },
+              grid: { color: "rgba(48, 54, 61, 0.35)" },
+            },
+          },
+        },
       });
     }
 
-    function renderSummaryTable() {
-      const tbody = document.getElementById("summaryBody");
+    function renderRankingTable() {
+      const tbody = document.getElementById("rankingBody");
       tbody.innerHTML = "";
-      const rows = Object.values(arenaData.summary).sort((a, b) => b.final_equity - a.final_equity);
 
-      rows.forEach(s => {
-        const cls = s.total_return_pct >= 0 ? "pos" : "neg";
-        const sign = s.total_return_pct >= 0 ? "+" : "";
+      (arenaData.strategies || []).forEach((s) => {
+        const retClass = s.net_return_pct >= 0 ? "pos" : "neg";
+        const commPct = s.commissions_pct_initial !== undefined
+          ? s.commissions_pct_initial
+          : ((s.total_commissions / (arenaData.initial_capital || 100000)) * 100).toFixed(2);
+
+        const cagrHtml = s.cagr_pct !== undefined
+          ? `<div class="muted">CAGR: ${fmtPct(s.cagr_pct)}</div>`
+          : "";
+        const sharpeHtml = s.sharpe_ratio !== undefined
+          ? `<div class="muted">Sharpe: ${Number(s.sharpe_ratio).toFixed(2)}</div>`
+          : "";
+
         const tr = document.createElement("tr");
         tr.innerHTML = `
-          <td><strong>${s.name}</strong></td>
-          <td style="color:var(--muted);">$${s.gross_equity.toLocaleString("en-US", {minimumFractionDigits: 2})}</td>
-          <td><strong>$${s.final_equity.toLocaleString("en-US", {minimumFractionDigits: 2})}</strong></td>
-          <td class="${cls}">${sign}${s.total_return_pct.toFixed(2)}%</td>
-          <td class="neg">${s.max_drawdown_pct.toFixed(2)}%</td>
-          <td>${s.trades_count}</td>
-          <td><span class="fee-pill">-$${s.total_fees_usd.toFixed(2)} (-${s.fee_impact_pct.toFixed(2)}%)</span></td>
+          <td><span class="strat-dot" style="background:${s.color};"></span><strong>${s.name}</strong></td>
+          <td class="muted">${fmtUSD(s.gross_capital)}</td>
+          <td><strong>${fmtUSD(s.net_capital)}</strong></td>
+          <td><span class="${retClass}">${fmtPct(s.net_return_pct)}</span>${cagrHtml}</td>
+          <td><span class="neg">${fmtPct(s.max_drawdown_pct)}</span>${sharpeHtml}</td>
+          <td>${s.total_trades}</td>
+          <td><span class="comm-pill">-${fmtUSD(s.total_commissions)} (-${Number(commPct).toFixed(2)}%)</span></td>
         `;
         tbody.appendChild(tr);
       });
     }
 
-    function renderCalendar() {
+    function renderRobustnessAudit() {
+      const audit = arenaData.robustness_audit;
+      if (!audit || !audit.results) return;
+
+      const card = document.getElementById("auditCard");
+      const grid = document.getElementById("auditGrid");
+      document.getElementById("auditTitle").textContent =
+        `Audit Robustezza Ex-NVDA (NVDA → ${audit.replacement_ticker})`;
+
+      card.style.display = "block";
+      grid.innerHTML = "";
+
+      const keyIds = ["dual_momentum", "rel_momentum", "ensemble_50_50", "buy_and_hold"];
+      keyIds.forEach((id) => {
+        const base = (arenaData.strategies || []).find((x) => x.id === id);
+        const ex = audit.results[id];
+        if (!base || !ex) return;
+
+        const div = document.createElement("div");
+        div.className = "audit-item";
+        div.innerHTML = `
+          <div style="font-weight:600; margin-bottom:6px;">${base.name}</div>
+          <div>Con NVDA: <span class="${base.net_return_pct >= 0 ? 'pos' : 'neg'}">${fmtPct(base.net_return_pct)}</span> <span class="muted">(DD ${fmtPct(base.max_drawdown_pct)})</span></div>
+          <div>Senza NVDA (${audit.replacement_ticker}): <span class="${ex.net_return_pct >= 0 ? 'pos' : 'neg'}">${fmtPct(ex.net_return_pct)}</span> <span class="muted">(DD ${fmtPct(ex.max_drawdown_pct)})</span></div>
+        `;
+        grid.appendChild(div);
+      });
+    }
+
+    function initCalendar() {
+      const select = document.getElementById("strategySelect");
+      select.innerHTML = "";
+      (arenaData.strategies || []).forEach((s) => {
+        const opt = document.createElement("option");
+        opt.value = s.id;
+        opt.textContent = s.name;
+        select.appendChild(opt);
+      });
+
+      const monthSet = new Set((arenaData.dates || []).map((d) => d.slice(0, 7)));
+      availableMonths = Array.from(monthSet).sort();
+      currentMonthIdx = Math.max(0, availableMonths.length - 1);
+      selectedDate = arenaData.last_date || (arenaData.dates || []).slice(-1)[0];
+
+      select.addEventListener("change", () => {
+        renderCalendarMonth();
+        if (selectedDate) renderDayDetail(selectedDate);
+      });
+
+      document.getElementById("prevMonthBtn").addEventListener("click", () => {
+        if (currentMonthIdx > 0) {
+          currentMonthIdx--;
+          renderCalendarMonth();
+        }
+      });
+
+      document.getElementById("nextMonthBtn").addEventListener("click", () => {
+        if (currentMonthIdx < availableMonths.length - 1) {
+          currentMonthIdx++;
+          renderCalendarMonth();
+        }
+      });
+
+      renderCalendarMonth();
+      if (selectedDate) renderDayDetail(selectedDate);
+    }
+
+    function renderCalendarMonth() {
+      const ym = availableMonths[currentMonthIdx];
+      if (!ym) return;
+
+      document.getElementById("currentMonthLabel").textContent = ym;
+      document.getElementById("prevMonthBtn").disabled = currentMonthIdx === 0;
+      document.getElementById("nextMonthBtn").disabled = currentMonthIdx === availableMonths.length - 1;
+
+      const stratId = document.getElementById("strategySelect").value;
+      const strat = (arenaData.strategies || []).find((s) => s.id === stratId);
+      if (!strat) return;
+
+      const dates = arenaData.dates || [];
+      const monthDates = dates.filter((d) => d.startsWith(ym));
       const grid = document.getElementById("calendarGrid");
       grid.innerHTML = "";
 
-      const monthDate = new Date(currentYear, currentMonth, 1);
-      document.getElementById("monthLabel").textContent = monthDate.toLocaleDateString("it-IT", { month: "long", year: "numeric" });
+      if (monthDates.length === 0) return;
 
-      const dayMap = {};
-      arenaData.history.forEach(d => { dayMap[d.date] = d; });
+      // Calcola giorno della settimana del primo giorno lavorativo (0=Lun .. 4=Ven)
+      const firstDt = new Date(monthDates[0] + "T12:00:00Z");
+      const jsDay = firstDt.getUTCDay(); // 0=Dom, 1=Lun..5=Ven
+      const offset = Math.max(0, Math.min(4, jsDay - 1));
 
-      let startDay = monthDate.getDay() - 1;
-      if (startDay < 0) startDay = 6;
-      const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
-
-      for (let i = 0; i < startDay; i++) {
-        const empty = document.createElement("div");
-        empty.className = "day-cell empty";
-        grid.appendChild(empty);
+      for (let i = 0; i < offset; i++) {
+        const emptyCell = document.createElement("div");
+        emptyCell.className = "cal-day empty";
+        grid.appendChild(emptyCell);
       }
 
-      for (let d = 1; d <= daysInMonth; d++) {
-        const mm = String(currentMonth + 1).padStart(2, "0");
-        const dd = String(d).padStart(2, "0");
-        const dateStr = `${currentYear}-${mm}-${dd}`;
-        const rec = dayMap[dateStr];
+      monthDates.forEach((d) => {
+        const idx = dates.indexOf(d);
+        const eqToday = strat.equity_curve[idx];
+        const eqPrev = idx > 0 ? strat.equity_curve[idx - 1] : arenaData.initial_capital;
+        const dayPct = eqPrev > 0 ? ((eqToday - eqPrev) / eqPrev) * 100 : 0;
+        const det = (strat.daily_details || {})[d] || {};
+        const tradesCount = det.trades || 0;
 
         const cell = document.createElement("div");
-        cell.className = "day-cell";
-
-        if (rec) {
-          const ret = rec.daily_returns[selectedStrategy];
-          cell.classList.add("active");
-          cell.classList.add(ret >= 0 ? "green" : "red");
-          if (dateStr === selectedDate) cell.classList.add("selected");
-
-          const sign = ret >= 0 ? "+" : "";
-          cell.innerHTML = `<div class="day-num">${d}</div><div class="day-ret">${sign}${ret.toFixed(2)}%</div>`;
-          cell.addEventListener("click", () => {
-            selectedDate = dateStr;
-            renderCalendar();
-            renderPositions(dateStr);
-          });
-        } else {
-          cell.innerHTML = `<div class="day-num">${d}</div><div class="day-ret">-</div>`;
-        }
-        grid.appendChild(cell);
-      }
-    }
-
-    function renderPositions(dateStr) {
-      const rec = arenaData.history.find(d => d.date === dateStr);
-      const tbody = document.getElementById("positionsBody");
-      tbody.innerHTML = "";
-      if (!rec) return;
-
-      const stratName = arenaData.strategies_meta[selectedStrategy];
-      const ret = rec.daily_returns[selectedStrategy];
-      const feeDay = rec.daily_fees ? rec.daily_fees[selectedStrategy] : 0;
-      const sign = ret >= 0 ? "+" : "";
-
-      document.getElementById("positionsHeader").textContent = `Posizioni del ${dateStr} — ${stratName}`;
-      document.getElementById("dayFeeBadge").textContent = `Commissioni Giorno: -$${feeDay.toFixed(2)}`;
-      document.getElementById("dayPnlBadge").textContent = `PnL Giornaliero: ${sign}${ret.toFixed(2)}%`;
-
-      const posList = rec.positions[selectedStrategy] || [];
-      if (posList.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="6" style="color:var(--muted); text-align:center;">100% Liquidità (Nessuna posizione aperta in questa data)</td></tr>`;
-        return;
-      }
-
-      posList.forEach(p => {
-        const cls = p.pnl_pct >= 0 ? "pos" : "neg";
-        const pSign = p.pnl_pct >= 0 ? "+" : "";
-        const tr = document.createElement("tr");
-        tr.innerHTML = `
-          <td><strong>${p.ticker}</strong></td>
-          <td>${p.shares}</td>
-          <td>$${p.entry_price.toFixed(2)}</td>
-          <td>$${p.close_price.toFixed(2)}</td>
-          <td>$${p.total_value.toLocaleString("en-US", {minimumFractionDigits: 2})}</td>
-          <td class="${cls}">${pSign}${p.pnl_pct.toFixed(2)}% (${pSign}$${p.pnl_usd.toFixed(2)})</td>
+        cell.className = "cal-day" + (d === selectedDate ? " selected" : "");
+        cell.innerHTML = `
+          <div class="cal-day-top">
+            <span>${d.slice(8, 10)}</span>
+            ${tradesCount > 0 ? `<span class="trade-dot">${tradesCount} op</span>` : ""}
+          </div>
+          <div class="${dayPct >= 0 ? 'pos' : 'neg'}" style="font-size:0.85rem;">${fmtPct(dayPct)}</div>
         `;
-        tbody.appendChild(tr);
+        cell.addEventListener("click", () => {
+          selectedDate = d;
+          renderCalendarMonth();
+          renderDayDetail(d);
+        });
+        grid.appendChild(cell);
       });
     }
 
-    document.getElementById("prevMonthBtn").addEventListener("click", () => {
-      currentMonth--;
-      if (currentMonth < 0) { currentMonth = 11; currentYear--; }
-      renderCalendar();
+    function renderDayDetail(dateStr) {
+      const stratId = document.getElementById("strategySelect").value;
+      const strat = (arenaData.strategies || []).find((s) => s.id === stratId);
+      const box = document.getElementById("dayDetailBox");
+      if (!strat || !strat.daily_details || !strat.daily_details[dateStr]) {
+        box.innerHTML = `<div class="muted">Nessun dettaglio disponibile per ${dateStr}.</div>`;
+        return;
+      }
+
+      const det = strat.daily_details[dateStr];
+      const positions = det.positions || {};
+      const tickers = Object.keys(positions);
+
+      let posTableHtml = `<div class="muted">Portafoglio 100% in liquidità in questa data.</div>`;
+      if (tickers.length > 0) {
+        const rows = tickers.map((tk) => {
+          const p = positions[tk];
+          const pnlCls = p.unrealized_pnl >= 0 ? "pos" : "neg";
+          return `
+            <tr>
+              <td><strong>${tk}</strong></td>
+              <td>${Number(p.shares).toFixed(4)}</td>
+              <td>${fmtUSD(p.avg_price)}</td>
+              <td>${fmtUSD(p.close_price)}</td>
+              <td><strong>${fmtUSD(p.market_value)}</strong></td>
+              <td class="${pnlCls}">${p.unrealized_pnl >= 0 ? "+" : ""}${fmtUSD(p.unrealized_pnl)}</td>
+            </tr>
+          `;
+        }).join("");
+
+        posTableHtml = `
+          <div class="table-responsive">
+            <table>
+              <thead>
+                <tr>
+                  <th>Ticker</th>
+                  <th>Quote</th>
+                  <th>Prezzo Medio</th>
+                  <th>Close</th>
+                  <th>Valore Mercato</th>
+                  <th>PnL Latente</th>
+                </tr>
+              </thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>
+        `;
+      }
+
+      const aiNoteHtml = det.ai_note
+        ? `<div style="margin-top:12px; padding:10px; border-left:3px solid #a855f7; background:rgba(168,85,247,0.1); border-radius:4px;">
+             <strong>Analisi AI:</strong> <span style="font-size:0.9rem;">${det.ai_note}</span>
+           </div>`
+        : "";
+
+      box.innerHTML = `
+        <div style="font-weight:600; font-size:1rem;">Dettaglio Seduta: ${dateStr} — ${strat.name}</div>
+        <div class="detail-metrics">
+          <div>Equity Close: <strong>${fmtUSD(det.equity)}</strong></div>
+          <div>Liquidità: <strong>${fmtUSD(det.cash)}</strong></div>
+          <div>Eseguiti Giorno: <strong>${det.trades || 0}</strong></div>
+          <div>Commissioni Giorno: <span class="neg">-${fmtUSD(det.commissions || 0)}</span></div>
+          <div>PnL Realizzato Giorno: <span class="${(det.realized_pnl || 0) >= 0 ? 'pos' : 'neg'}">${fmtUSD(det.realized_pnl || 0)}</span></div>
+        </div>
+        ${posTableHtml}
+        ${aiNoteHtml}
+      `;
+    }
+
+    document.querySelectorAll("[data-range]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-range]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentRange = btn.getAttribute("data-range");
+        renderChart();
+      });
     });
 
-    document.getElementById("nextMonthBtn").addEventListener("click", () => {
-      currentMonth++;
-      if (currentMonth > 11) { currentMonth = 0; currentYear++; }
-      renderCalendar();
-    });
+    async function bootstrap() {
+      try {
+        const resp = await fetch("arena_history.json?t=" + Date.now());
+        if (!resp.ok) throw new Error("HTTP " + resp.status + " nel caricamento di arena_history.json");
+        arenaData = await resp.json();
 
-    init();
+        if (!arenaData || !Array.isArray(arenaData.strategies) || !Array.isArray(arenaData.dates)) {
+          throw new Error("Formato arena_history.json non valido o incompleto.");
+        }
+
+        document.getElementById("chartTitle").textContent =
+          `Arena Quantitativa — Equity Curve ($${Number(arenaData.initial_capital || 100000).toLocaleString("it-IT")} dal ${arenaData.start_date || "2018-01-01"})`;
+        document.getElementById("lastDateBadge").textContent =
+          `Ultimo dato borsa: ${arenaData.last_date || "N/D"}`;
+
+        renderChart();
+        renderRankingTable();
+        renderRobustnessAudit();
+        initCalendar();
+      } catch (err) {
+        showError("Errore caricamento dashboard: " + err.message);
+      }
+    }
+
+    bootstrap();
   </script>
 </body>
 </html>
